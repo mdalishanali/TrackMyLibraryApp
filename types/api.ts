@@ -20,6 +20,7 @@ export type Student = {
   fees?: number;
   joiningDate?: string;
   status?: string;
+  inActiveOn?: string | null;
   notes?: string;
   lastPayment?: Payment | null;
   lastPaymentDate?: string;

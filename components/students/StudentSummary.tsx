@@ -9,6 +9,8 @@ import { AppButton } from '@/components/ui/app-button';
 import { radius, spacing, themeFor, typography } from '@/constants/design';
 import { formatCurrency, formatDate, formatTime } from '@/utils/format';
 import { getFloorValue } from '@/utils/student-fields';
+import { getInactiveSinceLabel } from '@/utils/inactive-since';
+import { isPeriodRunning } from '@/utils/payment-start';
 
 const formatShift = (shift?: string | null) => {
   if (!shift) return '—';
@@ -29,9 +31,11 @@ type Student = {
   floor?: number | string;
   floorNumber?: number | string;
   status?: string;
-  paymentStatus?: string;
+  /** null for Inactive students — the server only derives payment state for current members. */
+  paymentStatus?: string | null;
   dueAmount?: number;
-  daysOverdue?: number;
+  daysOverdue?: number | null;
+  inActiveOn?: string | null;
   profilePicture?: string;
   aadhaarNumber?: string;
   address?: string;
@@ -77,7 +81,7 @@ export function StudentHeader({
   onAvatarPress?: () => void;
 }) {
   const isInactive = student.status === 'Inactive';
-  const hasDues = typeof student.dueAmount === 'number' && student.dueAmount > 0;
+  const hasDues = !isInactive && typeof student.dueAmount === 'number' && student.dueAmount > 0;
   const hasNotes = !!student.notes?.trim();
 
   return (
@@ -271,14 +275,29 @@ export function ShiftBadges({ student, theme }: { student: Student; theme: Theme
   );
 }
 
+function InactiveBadge({ inActiveOn, theme }: { inActiveOn?: string | null; theme: Theme }) {
+  return (
+    <View style={styles.badgesRow}>
+      <View style={[styles.badge, { backgroundColor: theme.muted + '10', borderColor: theme.muted + '30' }]}>
+        <Ionicons name="pause-circle-outline" size={12} color={theme.muted} />
+        <Text style={[styles.badgeTextBold, { color: theme.muted }]}>{getInactiveSinceLabel(inActiveOn)}</Text>
+      </View>
+    </View>
+  );
+}
+
 export function StatusBadges({ student, theme }: { student: Student; theme: Theme }) {
+  if (student.status === 'Inactive') {
+    return <InactiveBadge inActiveOn={student.inActiveOn} theme={theme} />;
+  }
+
   const isTrial = student.paymentStatus === 'Trial' || student.status === 'Trial';
   const isDues = student.paymentStatus === 'Unpaid';
   const isPaid = student.paymentStatus === 'Paid';
 
   // Self-compute daysOverdue so this component works regardless of caller
   const overDueDays = (() => {
-    if (student.daysOverdue !== undefined) return student.daysOverdue;
+    if (typeof student.daysOverdue === 'number') return student.daysOverdue;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     if (isTrial && student.joiningDate) {
@@ -336,6 +355,9 @@ export function StatusBadges({ student, theme }: { student: Student; theme: Them
 export function ValidityInfo({ student, theme }: { student: Student; theme: Theme }) {
   if (!student.lastPayment?.startDate || !student.lastPayment?.endDate) return null;
 
+  const isRunning = isPeriodRunning(student.lastPayment.endDate, new Date().toISOString());
+  const validityColor = isRunning ? theme.success : theme.danger;
+
   return (
     <View style={[styles.validityContainer, { backgroundColor: theme.surfaceAlt + '50', borderColor: theme.border }]}>
       <View style={styles.validityLabelRow}>
@@ -350,8 +372,8 @@ export function ValidityInfo({ student, theme }: { student: Student; theme: Them
         <Text style={[styles.validityDate, { color: theme.text }]}>
           {formatDate(student.lastPayment.endDate)}
         </Text>
-        <View style={[styles.validityBadge, { backgroundColor: theme.success + '10' }]}>
-          <Text style={[styles.validityBadgeText, { color: theme.success }]}>ACTIVE</Text>
+        <View style={[styles.validityBadge, { backgroundColor: validityColor + '10' }]}>
+          <Text style={[styles.validityBadgeText, { color: validityColor }]}>{isRunning ? 'ACTIVE' : 'EXPIRED'}</Text>
         </View>
       </View>
     </View>
