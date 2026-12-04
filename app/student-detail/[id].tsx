@@ -37,6 +37,8 @@ import { formatCurrency, formatDate, formatTime } from '@/utils/format';
 import { transformFormToPayload, mapStudentToForm } from '@/utils/student-transform';
 import { getNextPeriodStart, getPeriodEnd } from '@/utils/payment-start';
 import { getDaysActive } from '@/utils/days-active';
+import { handleStudentLimitError } from '@/lib/student-limit-error';
+import { useSubscription } from '@/providers/subscription-provider';
 import { showToast } from '@/lib/toast';
 import { Image } from 'expo-image';
 import { openWhatsappWithMessage } from '@/utils/whatsapp';
@@ -104,6 +106,7 @@ export default function StudentDetailScreen() {
   const paymentsQuery = useInfinitePaymentsQuery({ student: id, limit: 10 });
   const deleteStudent = useDeleteStudent();
   const updateStudent = useUpdateStudent(id);
+  const { presentPaywall } = useSubscription();
   const seatsQuery = useSeatsQuery();
   const { data: shiftsData } = useShiftsQuery();
 
@@ -176,6 +179,11 @@ export default function StudentDetailScreen() {
       showToast('Student reactivated successfully 🎉', 'success');
       studentQuery.refetch();
     } catch (e: any) {
+      // Reactivating counts against the free plan's active-student limit (server 402).
+      if (handleStudentLimitError(e, presentPaywall)) {
+        setConfirmReactivate(false);
+        return;
+      }
       const errorMessage = e?.response?.data?.message || e?.message || 'Failed to reactivate student';
       showToast(errorMessage, 'error');
     } finally {
