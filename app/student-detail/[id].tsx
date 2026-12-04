@@ -35,6 +35,8 @@ import { ActionRow, ShiftBadges, StatusBadges, StudentHeader, StudentMeta, TimeS
 import { StatusTimeline } from '@/components/students/StatusTimeline';
 import { formatCurrency, formatDate, formatTime } from '@/utils/format';
 import { transformFormToPayload, mapStudentToForm } from '@/utils/student-transform';
+import { getNextPeriodStart, getPeriodEnd } from '@/utils/payment-start';
+import { getDaysActive } from '@/utils/days-active';
 import { showToast } from '@/lib/toast';
 import { Image } from 'expo-image';
 import { openWhatsappWithMessage } from '@/utils/whatsapp';
@@ -186,19 +188,10 @@ export default function StudentDetailScreen() {
     const allPayments = paymentsQuery.data?.pages?.flatMap(p => p.payments) || [];
     const lastPayment = allPayments[0];
 
-    // If no payment exists, use joining date
-    // If payment exists, use the endDate of the last payment
-    let startStr = student.joiningDate?.slice(0, 10) || todayIso;
-    if (lastPayment && lastPayment.endDate) {
-      startStr = lastPayment.endDate.slice(0, 10);
-    }
+    const startStr = getNextPeriodStart(lastPayment?.endDate, student.joiningDate, todayIso);
 
-    const d = new Date(startStr);
-    const startDate = d.toISOString().slice(0, 10);
-
-    // Add 1 month for end date
-    d.setMonth(d.getMonth() + 1);
-    const endDate = d.toISOString().slice(0, 10);
+    const startDate = startStr.slice(0, 10);
+    const endDate = getPeriodEnd(startDate);
 
     setPaymentDefaults({
       ...basePaymentValues,
@@ -499,11 +492,7 @@ export default function StudentDetailScreen() {
 
               <View style={[styles.statBox, { backgroundColor: theme.surfaceAlt }]}>
                 <Text style={[styles.statValue, { color: theme.text }]}>
-                  {(() => {
-                    const joined = new Date(student.joiningDate || '');
-                    const diff = Math.floor((new Date().getTime() - joined.getTime()) / (1000 * 60 * 60 * 24));
-                    return diff < 0 ? '0' : String(diff);
-                  })()}
+                  {String(getDaysActive(student.joiningDate, new Date(), student.status === 'Inactive' ? student.inActiveOn : null))}
                 </Text>
                 <Text style={[styles.statLabel, { color: theme.muted }]}>DAYS ACTIVE</Text>
               </View>
